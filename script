@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# Usage: ./process_bin.sh input.bin output.bin
+# reads the input binary, add/replaces first 2 bytes with minor version and major version; for now 0x01!!
+# removed the last 2 bytes to keep the binary size 128bytes
+
+INPUT="$1"
+OUTPUT="$2"
+
+if [[ -z "$INPUT" || -z "$OUTPUT" ]]; then
+  echo "Usage: $0 <input_file> <output_file>"
+  exit 1
+fi
+
+if [[ ! -f "$INPUT" ]]; then
+  echo "Error: Input file not found."
+  exit 1
+fi
+
+# Display original size
+ORIG_SIZE=$(stat -c%s "$INPUT")
+echo "=== Original file size: $ORIG_SIZE bytes ==="
+
+echo "=== Original file hexdump ==="
+hexdump -C "$INPUT"
+
+# Step 1: Copy input to output
+cp "$INPUT" "$OUTPUT"
+
+# Step 2: Replace first and second byte with 0x01
+printf '\x01\x01' | dd of="$OUTPUT" bs=1 seek=0 count=2 conv=notrunc status=none
+
+# Step 3: Remove last 2 bytes
+FILE_SIZE=$(stat -c%s "$OUTPUT")
+NEW_SIZE=$((FILE_SIZE - 2))
+
+if (( NEW_SIZE < 0 )); then
+  echo "Error: File too small to trim."
+  exit 1
+fi
+
+truncate -s "$NEW_SIZE" "$OUTPUT"
+
+# Step 4: Ensure file is exactly 128 bytes
+CURRENT_SIZE=$(stat -c%s "$OUTPUT")
+
+if (( CURRENT_SIZE > 128 )); then
+  truncate -s 128 "$OUTPUT"
+elif (( CURRENT_SIZE < 128 )); then
+  PAD_SIZE=$((128 - CURRENT_SIZE))
+  dd if=/dev/zero bs=1 count="$PAD_SIZE" >> "$OUTPUT" status=none
+fi
+
+# Display final size
+FINAL_SIZE=$(stat -c%s "$OUTPUT")
+echo "=== Modified file size: $FINAL_SIZE bytes ==="
+
+# Step 5: Display final hexdump
+echo "=== Modified file hexdump ==="
+hexdump -C "$OUTPUT"
